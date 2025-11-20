@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>mono-fleet: Shmup Edition</title>
+    <meta charset="UTF-8">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #000000 0%, #1a1a1a 100%); /* Darker, monochrome background */
+            font-family: 'Press Start 2P', cursive, 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; /* Retro font */
+            color: #ffffff; /* White text */
+        }
+        /* Import Google Font for retro feel */
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        #gameContainer {
+            text-align: center;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.7); /* Slightly transparent black background for container */
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(74, 158, 255, 0.5); /* Blue glow */
+        }
+        #gameCanvas {
+            border: 2px solid #4a9eff; /* Low-fidelity blue border */
+            border-radius: 4px;
+            background: #000000; /* Black canvas background */
+            box-shadow: 0 4px 20px rgba(74, 158, 255, 0.3); /* Blue shadow */
+            display: block;
+            margin: 20px auto;
+        }
+        h1 {
+            color: #4a9eff; /* Blue title */
+            margin-bottom: 10px;
+            font-size: 28px;
+            font-family: 'Press Start 2P', cursive;
+        }
+        .info {
+            color: #cccccc;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+        .controls {
+            margin-top: 15px;
+            color: #ffffff;
+            font-size: 13px;
+            font-family: 'Press Start 2P', cursive;
+        }
+        .score, .lives {
+            color: #ffffff; /* White for score */
+            font-size: 18px;
+            font-weight: bold;
+            margin-top: 10px;
+            font-family: 'Press Start 2P', cursive;
+        }
+        .lives-icons {
+            color: #4a9eff; /* Blue for lives icons */
+            display: inline-block;
+            margin-left: 10px;
+        }
+        #status {
+            margin-top: 10px;
+            color: #4a9eff; /* Blue status text */
+            font-size: 12px;
+            font-family: 'Press Start 2P', cursive;
+        }
+        #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #ffffff;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 36px;
+            text-shadow: 0 0 10px #4a9eff;
+            z-index: 100;
+        }
+        #gameOverScreen button {
+            background: #4a9eff;
+            color: #000000;
+            border: none;
+            padding: 15px 30px;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 20px;
+            cursor: pointer;
+            margin-top: 30px;
+            border-radius: 5px;
+            box-shadow: 0 0 15px rgba(74, 158, 255, 0.7);
+            transition: background-color 0.2s, box-shadow 0.2s;
+        }
+        #gameOverScreen button:hover {
+            background: #6bb6ff;
+            box-shadow: 0 0 20px rgba(107, 182, 255, 0.9);
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <h1>🚀 mono-fleet: SHMUP</h1>
+        <div class="info">Applaa Game Preview - Vertical Shooter</div>
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="score">SCORE: <span id="score">0</span></div>
+        <div class="lives">LIVES: <span id="lives-display"></span></div>
+        <div class="controls">
+            Use ARROW KEYS or WASD to move | SPACE to fire
+        </div>
+        <div id="status" style="margin-top: 10px; color: #4a9eff; font-size: 12px;">Game loaded successfully!</div>
+    </div>
+
+    <div id="gameOverScreen" style="display: none;">
+        GAME OVER
+        <div style="font-size: 24px; margin-top: 20px;">FINAL SCORE: <span id="finalScore">0</span></div>
+        <button id="restartButton">RESTART</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const livesDisplayElement = document.getElementById('lives-display');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreElement = document.getElementById('finalScore');
+        const restartButton = document.getElementById('restartButton');
+
+        // Game state
+        let score = 0;
+        let lives = 3;
+        let gameOver = false;
+
+        const canvasWidth = 800;
+        const canvasHeight = 600;
+
+        // Player
+        let player = {
+            x: canvasWidth / 2 - 20,
+            y: canvasHeight - 60,
+            width: 40,
+            height: 40,
+            speed: 7,
+            color: '#4a9eff' // Low-fidelity blue
+        };
+
+        // Player Projectiles
+        let playerProjectiles = [];
+        const playerProjectileSpeed = 10;
+        const playerProjectileWidth = 8;
+        const playerProjectileHeight = 20;
+        const fireRate = 200; // milliseconds
+        let lastShotTime = 0;
+
+        // Enemies
+        let enemies = [];
+        const enemySpeed = 2;
+        const enemySpawnInterval = 1000; // milliseconds
+        let lastEnemySpawnTime = 0;
+        const enemyTypes = ['square', 'triangle'];
+
+        let keys = {};
+
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+
+        restartButton.addEventListener('click', () => {
+            resetGame();
+        });
+
+        function resetGame() {
+            score = 0;
+            lives = 3;
+            gameOver = false;
+            player.x = canvasWidth / 2 - 20;
+            playerProjectiles = [];
+            enemies = [];
+            lastShotTime = 0;
+            lastEnemySpawnTime = 0;
+            gameOverScreen.style.display = 'none';
+            gameLoop(); // Restart the game loop
+        }
+
+        function checkCollision(rect1, rect2) {
+            return rect1.x < rect2.x + rect2.width &&
+                   rect1.x + rect1.width > rect2.x &&
+                   rect1.y < rect2.y + rect2.height &&
+                   rect1.y + rect1.height > rect2.y;
+        }
+
+        function updateLivesDisplay() {
+            livesDisplayElement.innerHTML = '';
+            for (let i = 0; i < lives; i++) {
+                const icon = document.createElement('span');
+                icon.className = 'lives-icons';
+                icon.textContent = '▲ '; // Simple triangle icon for lives
+                livesDisplayElement.appendChild(icon);
+            }
+        }
+
+        function update() {
+            if (gameOver) return;
+
+            // Player movement
+            if (keys['arrowleft'] || keys['a']) {
+                player.x -= player.speed;
+            }
+            if (keys['arrowright'] || keys['d']) {
+                player.x += player.speed;
+            }
+
+            // Clamp player position
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > canvasWidth) player.x = canvasWidth - player.width;
+
+            // Player shooting
+            if ((keys[' '] || keys['arrowup'] || keys['w']) && Date.now() - lastShotTime > fireRate) {
+                playerProjectiles.push({
+                    x: player.x + player.width / 2 - playerProjectileWidth / 2,
+                    y: player.y,
+                    width: playerProjectileWidth,
+                    height: playerProjectileHeight,
+                    color: '#4a9eff'
+                });
+                lastShotTime = Date.now();
+            }
+
+            // Update player projectiles
+            for (let i = playerProjectiles.length - 1; i >= 0; i--) {
+                playerProjectiles[i].y -= playerProjectileSpeed;
+                if (playerProjectiles[i].y < 0) {
+                    playerProjectiles.splice(i, 1);
+                }
+            }
+
+            // Enemy spawning
+            if (Date.now() - lastEnemySpawnTime > enemySpawnInterval) {
+                const enemyWidth = 30 + Math.random() * 20; // Random size
+                const enemyHeight = enemyWidth;
+                enemies.push({
+                    x: Math.random() * (canvasWidth - enemyWidth),
+                    y: -enemyHeight, // Start above canvas
+                    width: enemyWidth,
+                    height: enemyHeight,
+                    type: enemyTypes[Math.floor(Math.random() * enemyTypes.length)],
+                    color: '#ffffff', // White enemies
+                    hit: false // Flag for collision
+                });
+                lastEnemySpawnTime = Date.now();
+            }
+
+            // Update enemies
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                enemies[i].y += enemySpeed;
+                if (enemies[i].y > canvasHeight) {
+                    enemies.splice(i, 1);
+                }
+            }
+
+            // Collision detection: Player Projectile vs. Enemy
+            for (let i = playerProjectiles.length - 1; i >= 0; i--) {
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    if (checkCollision(playerProjectiles[i], enemies[j])) {
+                        score += 100;
+                        playerProjectiles.splice(i, 1); // Remove projectile
+                        enemies.splice(j, 1); // Remove enemy
+                        break; // Break inner loop as projectile is gone
+                    }
+                }
+            }
+
+            // Collision detection: Enemy vs. Player
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                if (checkCollision(player, enemies[i])) {
+                    lives--;
+                    enemies.splice(i, 1); // Remove enemy
+                    if (lives <= 0) {
+                        gameOver = true;
+                        finalScoreElement.textContent = score;
+                        gameOverScreen.style.display = 'flex';
+                    }
+                    // Optional: brief invulnerability or player blink effect
+                }
+            }
+
+            scoreElement.textContent = score;
+            updateLivesDisplay();
+        }
+
+        function drawRect(obj) {
+            ctx.fillStyle = obj.color;
+            ctx.fillRect(obj.x, obj.y, obj.width, obj.height);
+            ctx.strokeStyle = '#cccccc'; // Light grey border for contrast
+            ctx.lineWidth = 1;
+            ctx.strokeRect(obj.x, obj.y, obj.width, obj.height);
+        }
+
+        function drawTriangle(obj) {
+            ctx.fillStyle = obj.color;
+            ctx.beginPath();
+            ctx.moveTo(obj.x + obj.width / 2, obj.y);
+            ctx.lineTo(obj.x, obj.y + obj.height);
+            ctx.lineTo(obj.x + obj.width, obj.y + obj.height);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#cccccc'; // Light grey border for contrast
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        function render() {
+            ctx.fillStyle = '#000000'; // Black background
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+            // Draw player
+            drawRect(player);
+
+            // Draw player projectiles
+            playerProjectiles.forEach(projectile => {
+                drawRect(projectile);
+            });
+
+            // Draw enemies
+            enemies.forEach(enemy => {
+                if (enemy.type === 'square') {
+                    drawRect(enemy);
+                } else if (enemy.type === 'triangle') {
+                    drawTriangle(enemy);
+                }
+            });
+        }
+
+        function gameLoop() {
+            if (!gameOver) {
+                update();
+                render();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // Initial setup
+        updateLivesDisplay();
+        gameLoop();
+
+        console.log('🎮 Applaa game preview loaded successfully! Type: 2D Vertical Shooter (SHMUP)');
+    </script>
+</body>
+</html>
